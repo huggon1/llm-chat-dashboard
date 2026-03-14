@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="stylesheet" href="popup.css">
+  <title>LLM Chat Capture</title>
+</head>
+<body>
+  <div class="container">
+    <h1>LLM Chat Capture</h1>
+
+    <div class="setting">
+      <label class="toggle">
+        <input type="checkbox" id="enabled" checked>
+        <span class="slider"></span>
+        <span class="label">Capture Enabled</span>
+      </label>
+    </div>
+
+    <div class="setting">
+      <label for="backendUrl">Backend URL</label>
+      <input type="text" id="backendUrl" value="http://localhost:8080" placeholder="http://localhost:8080">
+    </div>
+
+    <div class="status" id="status">Checking...</div>
+
+    <div class="actions">
+      <a id="dashboardLink" href="http://localhost:5173" target="_blank">Open Dashboard</a>
+    </div>
+
+    <!-- Capture Log Section -->
+    <div class="log-section">
+      <div class="log-header">
+        <span class="log-title">Capture Log</span>
+        <button id="clearLog" class="btn-small">Clear</button>
+      </div>
+      <div id="logEntries" class="log-entries">
+        <div class="log-empty">No captures yet</div>
+      </div>
+    </div>
+  </div>
+
+  <script src="../../dist/popup.js"></script>
+</body>
+</html>

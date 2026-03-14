@@ -1,0 +1,45 @@
+# Go
+backend/bin/
+backend/tmp/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# sqlc generated (optional: track or not)
+# backend/internal/database/generated/
+
+# Node / TypeScript
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Extension build output
+extension/dist/
+
+# Frontend build
+frontend/dist/
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Docker
+pgdata/
+
+# Logs
+*.log
