@@ -38,11 +38,13 @@ func main() {
 
 	queries := db.New(pool)
 
-	captureSvc := service.NewCaptureService(queries)
-	conversationSvc := service.NewConversationService(queries)
-	statsSvc := service.NewStatsService(queries)
+	captureSvc := service.NewCaptureService(pool, queries)
+	ingestSvc := service.NewIngestService(pool, captureSvc)
+	conversationSvc := service.NewConversationService(pool, queries)
+	statsSvc := service.NewStatsService(pool, queries)
+	reportSvc := service.NewReportService(pool, statsSvc)
 
-	h := handler.New(captureSvc, conversationSvc, statsSvc)
+	h := handler.New(captureSvc, ingestSvc, conversationSvc, statsSvc, reportSvc)
 	r := router.New(h, cfg.CORSOrigins)
 
 	srv := &http.Server{

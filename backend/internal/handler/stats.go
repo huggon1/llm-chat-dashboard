@@ -1,12 +1,15 @@
 package handler
 
-import (
-	"net/http"
-	"time"
-)
+import "net/http"
 
 func (h *Handlers) StatsOverview(w http.ResponseWriter, r *http.Request) {
-	overview, err := h.stats.GetOverview(r.Context())
+	filters, err := parseConversationFilters(r)
+	if err != nil {
+		http.Error(w, "invalid filters", http.StatusBadRequest)
+		return
+	}
+
+	overview, err := h.stats.GetOverview(r.Context(), filters)
 	if err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
@@ -15,37 +18,91 @@ func (h *Handlers) StatsOverview(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handlers) StatsUsage(w http.ResponseWriter, r *http.Request) {
-	fromStr := r.URL.Query().Get("from")
-	toStr := r.URL.Query().Get("to")
-
-	to := time.Now()
-	from := to.AddDate(0, -3, 0) // default: last 3 months
-
-	if fromStr != "" {
-		if t, err := time.Parse("2006-01-02", fromStr); err == nil {
-			from = t
-		}
-	}
-	if toStr != "" {
-		if t, err := time.Parse("2006-01-02", toStr); err == nil {
-			to = t
-		}
+	filters, err := parseConversationFilters(r)
+	if err != nil {
+		http.Error(w, "invalid filters", http.StatusBadRequest)
+		return
 	}
 
-	points, err := h.stats.GetUsage(r.Context(), from, to)
+	points, err := h.stats.GetUsage(r.Context(), filters, r.URL.Query().Get("granularity"))
 	if err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-
 	writeJSON(w, points)
 }
 
 func (h *Handlers) StatsModels(w http.ResponseWriter, r *http.Request) {
-	models, err := h.stats.GetModelDistribution(r.Context())
+	filters, err := parseConversationFilters(r)
+	if err != nil {
+		http.Error(w, "invalid filters", http.StatusBadRequest)
+		return
+	}
+
+	models, err := h.stats.GetModelDistribution(r.Context(), filters)
 	if err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
 	writeJSON(w, models)
+}
+
+func (h *Handlers) StatsPlatforms(w http.ResponseWriter, r *http.Request) {
+	filters, err := parseConversationFilters(r)
+	if err != nil {
+		http.Error(w, "invalid filters", http.StatusBadRequest)
+		return
+	}
+
+	platforms, err := h.stats.GetPlatformDistribution(r.Context(), filters)
+	if err != nil {
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, platforms)
+}
+
+func (h *Handlers) StatsActivityHours(w http.ResponseWriter, r *http.Request) {
+	filters, err := parseConversationFilters(r)
+	if err != nil {
+		http.Error(w, "invalid filters", http.StatusBadRequest)
+		return
+	}
+
+	hours, err := h.stats.GetActivityHours(r.Context(), filters)
+	if err != nil {
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, hours)
+}
+
+func (h *Handlers) StatsKeywords(w http.ResponseWriter, r *http.Request) {
+	filters, err := parseConversationFilters(r)
+	if err != nil {
+		http.Error(w, "invalid filters", http.StatusBadRequest)
+		return
+	}
+
+	keywords, err := h.stats.GetKeywords(r.Context(), filters, r.URL.Query().Get("role"), queryInt(r, "limit", 12))
+	if err != nil {
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, keywords)
+}
+
+func (h *Handlers) StatsHighlights(w http.ResponseWriter, r *http.Request) {
+	filters, err := parseConversationFilters(r)
+	if err != nil {
+		http.Error(w, "invalid filters", http.StatusBadRequest)
+		return
+	}
+
+	highlights, err := h.stats.GetHighlights(r.Context(), filters)
+	if err != nil {
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, highlights)
 }

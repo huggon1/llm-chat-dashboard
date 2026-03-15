@@ -3,48 +3,77 @@ package service
 import (
 	"context"
 	"fmt"
+	"time"
 
 	db "llm-dashboard/internal/database/generated"
 	"llm-dashboard/internal/model"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type ConversationService struct {
 	queries *db.Queries
+	pool    *pgxpool.Pool
 }
 
-func NewConversationService(q *db.Queries) *ConversationService {
-	return &ConversationService{queries: q}
+func NewConversationService(pool *pgxpool.Pool, q *db.Queries) *ConversationService {
+	return &ConversationService{queries: q, pool: pool}
 }
 
-func (s *ConversationService) List(ctx context.Context, page, perPage int) ([]model.Conversation, int64, error) {
+func (s *ConversationService) List(ctx context.Context, filters model.ConversationFilters, page, perPage int) ([]model.Conversation, int64, error) {
 	offset := (page - 1) * perPage
+	whereClause, args, next := buildConversationWhere(filters, 1, true)
 
-	rows, err := s.queries.ListConversations(ctx, db.ListConversationsParams{
-		Limit:  int32(perPage),
-		Offset: int32(offset),
-	})
+	listArgs := append(append([]any{}, args...), perPage, offset)
+	query := fmt.Sprintf(`
+		SELECT c.id, c.external_id, c.title, c.created_at, c.updated_at,
+		       c.message_count, c.model_slug,
+		       p.name AS platform_name, p.display_name AS platform_display_name
+		FROM conversations c
+		JOIN platforms p ON c.platform_id = p.id
+		WHERE %s
+		ORDER BY c.updated_at DESC
+		LIMIT $%d OFFSET $%d`, whereClause, next, next+1)
+
+	rows, err := s.pool.Query(ctx, query, listArgs...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("list conversations: %w", err)
 	}
+	defer rows.Close()
 
-	total, err := s.queries.CountConversations(ctx)
-	if err != nil {
-		return nil, 0, fmt.Errorf("count conversations: %w", err)
+	convos := make([]model.Conversation, 0)
+	for rows.Next() {
+		var conv model.Conversation
+		var createdAt, updatedAt time.Time
+		if err := rows.Scan(
+			&conv.ID,
+			&conv.ExternalID,
+			&conv.Title,
+			&createdAt,
+			&updatedAt,
+			&conv.MessageCount,
+			&conv.ModelSlug,
+			&conv.PlatformName,
+			&conv.PlatformDisplayName,
+		); err != nil {
+			return nil, 0, fmt.Errorf("scan conversation: %w", err)
+		}
+		conv.CreatedAt = createdAt
+		conv.UpdatedAt = updatedAt
+		convos = append(convos, conv)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, fmt.Errorf("iterate conversations: %w", err)
 	}
 
-	convos := make([]model.Conversation, len(rows))
-	for i, r := range rows {
-		convos[i] = model.Conversation{
-			ID:                  r.ID,
-			ExternalID:          r.ExternalID,
-			Title:               r.Title,
-			CreatedAt:           r.CreatedAt.Time,
-			UpdatedAt:           r.UpdatedAt.Time,
-			MessageCount:        int(r.MessageCount),
-			ModelSlug:           ptrIfValid(r.ModelSlug.String, r.ModelSlug.Valid),
-			PlatformName:        r.PlatformName,
-			PlatformDisplayName: r.PlatformDisplayName,
-		}
+	var total int64
+	countQuery := fmt.Sprintf(`
+		SELECT COUNT(*)
+		FROM conversations c
+		JOIN platforms p ON c.platform_id = p.id
+		WHERE %s`, whereClause)
+	if err := s.pool.QueryRow(ctx, countQuery, args...).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("count conversations: %w", err)
 	}
 
 	return convos, total, nil
@@ -94,39 +123,9 @@ func (s *ConversationService) GetDetail(ctx context.Context, id int64) (*model.C
 	return conv, nil
 }
 
-func (s *ConversationService) Search(ctx context.Context, query string, page, perPage int) ([]model.Conversation, int64, error) {
-	offset := (page - 1) * perPage
-
-	rows, err := s.queries.SearchConversations(ctx, db.SearchConversationsParams{
-		Query:  query,
-		Limit:  int32(perPage),
-		Offset: int32(offset),
-	})
-	if err != nil {
-		return nil, 0, fmt.Errorf("search conversations: %w", err)
-	}
-
-	total, err := s.queries.CountSearchConversations(ctx, query)
-	if err != nil {
-		return nil, 0, fmt.Errorf("count search: %w", err)
-	}
-
-	convos := make([]model.Conversation, len(rows))
-	for i, r := range rows {
-		convos[i] = model.Conversation{
-			ID:                  r.ID,
-			ExternalID:          r.ExternalID,
-			Title:               r.Title,
-			CreatedAt:           r.CreatedAt.Time,
-			UpdatedAt:           r.UpdatedAt.Time,
-			MessageCount:        int(r.MessageCount),
-			ModelSlug:           ptrIfValid(r.ModelSlug.String, r.ModelSlug.Valid),
-			PlatformName:        r.PlatformName,
-			PlatformDisplayName: r.PlatformDisplayName,
-		}
-	}
-
-	return convos, total, nil
+func (s *ConversationService) Search(ctx context.Context, query string, page, perPage int, filters model.ConversationFilters) ([]model.Conversation, int64, error) {
+	filters.Query = query
+	return s.List(ctx, filters, page, perPage)
 }
 
 func ptrIfValid(s string, valid bool) *string {

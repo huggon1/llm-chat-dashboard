@@ -9,7 +9,8 @@ export async function apiFetch<T>(
     ...init,
   });
   if (!response.ok) {
-    throw new Error(`API error: ${response.status} ${response.statusText}`);
+    const message = (await response.text()).trim();
+    throw new Error(message || `API error: ${response.status} ${response.statusText}`);
   }
   return response.json();
 }

@@ -23,18 +23,20 @@ export function UsageOverTime({ data }: Props) {
   }
 
   return (
-    <div className="bg-white border border-gray-200 rounded-lg p-4">
-      <h3 className="text-sm font-medium text-gray-700 mb-4">Usage Over Time</h3>
+    <div className="rounded-[28px] border border-stone-200 bg-white p-5 shadow-sm">
+      <h3 className="text-sm font-semibold uppercase tracking-[0.2em] text-stone-500 mb-4">
+        Usage over time
+      </h3>
       <ResponsiveContainer width="100%" height={280}>
         <LineChart data={data}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
+          <CartesianGrid strokeDasharray="3 3" stroke="#f5f5f4" />
           <XAxis dataKey="date" tick={{ fontSize: 11 }} />
           <YAxis tick={{ fontSize: 11 }} />
           <Tooltip />
           <Line
             type="monotone"
             dataKey="conversations"
-            stroke="#3b82f6"
+            stroke="#111827"
             name="Conversations"
             strokeWidth={2}
             dot={false}
@@ -42,7 +44,7 @@ export function UsageOverTime({ data }: Props) {
           <Line
             type="monotone"
             dataKey="messages"
-            stroke="#10b981"
+            stroke="#f59e0b"
             name="Messages"
             strokeWidth={2}
             dot={false}

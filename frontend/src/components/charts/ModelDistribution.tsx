@@ -12,7 +12,7 @@ interface Props {
   data: ModelStat[];
 }
 
-const COLORS = ["#3b82f6", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6", "#ec4899"];
+const COLORS = ["#111827", "#f59e0b", "#0f766e", "#dc2626", "#7c3aed", "#db2777"];
 
 export function ModelDistribution({ data }: Props) {
   if (data.length === 0) {
@@ -24,9 +24,9 @@ export function ModelDistribution({ data }: Props) {
   }
 
   return (
-    <div className="bg-white border border-gray-200 rounded-lg p-4">
-      <h3 className="text-sm font-medium text-gray-700 mb-4">
-        Model Distribution
+    <div className="rounded-[28px] border border-stone-200 bg-white p-5 shadow-sm">
+      <h3 className="text-sm font-semibold uppercase tracking-[0.2em] text-stone-500 mb-4">
+        Model distribution
       </h3>
       <ResponsiveContainer width="100%" height={280}>
         <PieChart>

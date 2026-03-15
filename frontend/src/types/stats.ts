@@ -1,3 +1,13 @@
+export interface DashboardFilters {
+  query?: string;
+  platform?: string;
+  model?: string;
+  role?: string;
+  from?: string;
+  to?: string;
+  minMessages?: number;
+}
+
 export interface StatsOverview {
   totalConversations: number;
   totalMessages: number;
@@ -15,4 +25,27 @@ export interface UsagePoint {
 export interface ModelStat {
   model: string;
   count: number;
+}
+
+export interface PlatformStat {
+  platform: string;
+  count: number;
+}
+
+export interface ActivityHour {
+  hour: number;
+  count: number;
+}
+
+export interface KeywordStat {
+  keyword: string;
+  count: number;
+}
+
+export interface StatHighlights {
+  mostActiveConversationTitle: string;
+  mostActiveConversationId: number;
+  mostActiveConversationCount: number;
+  topPlatform: string;
+  topModel: string;
 }

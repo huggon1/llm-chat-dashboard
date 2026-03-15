@@ -1,18 +1,60 @@
 import { apiFetch } from "./client";
-import type { StatsOverview, UsagePoint, ModelStat } from "../types/stats";
+import type {
+  ActivityHour,
+  DashboardFilters,
+  KeywordStat,
+  ModelStat,
+  PlatformStat,
+  StatHighlights,
+  StatsOverview,
+  UsagePoint,
+} from "../types/stats";
 
-export function getStatsOverview(): Promise<StatsOverview> {
-  return apiFetch("/stats/overview");
-}
-
-export function getStatsUsage(from?: string, to?: string): Promise<UsagePoint[]> {
+function buildParams(filters: DashboardFilters = {}, extra?: Record<string, string>) {
   const params = new URLSearchParams();
-  if (from) params.set("from", from);
-  if (to) params.set("to", to);
+  Object.entries(filters).forEach(([key, value]) => {
+    if (value === undefined || value === "" || value === null) return;
+    params.set(key, String(value));
+  });
+  Object.entries(extra || {}).forEach(([key, value]) => {
+    if (!value) return;
+    params.set(key, value);
+  });
   const qs = params.toString();
-  return apiFetch(`/stats/usage${qs ? `?${qs}` : ""}`);
+  return qs ? `?${qs}` : "";
 }
 
-export function getStatsModels(): Promise<ModelStat[]> {
-  return apiFetch("/stats/models");
+export function getStatsOverview(filters?: DashboardFilters): Promise<StatsOverview> {
+  return apiFetch(`/stats/overview${buildParams(filters)}`);
+}
+
+export function getStatsUsage(
+  filters?: DashboardFilters,
+  granularity = "day"
+): Promise<UsagePoint[]> {
+  return apiFetch(`/stats/usage${buildParams(filters, { granularity })}`);
+}
+
+export function getStatsModels(filters?: DashboardFilters): Promise<ModelStat[]> {
+  return apiFetch(`/stats/models${buildParams(filters)}`);
+}
+
+export function getStatsPlatforms(filters?: DashboardFilters): Promise<PlatformStat[]> {
+  return apiFetch(`/stats/platforms${buildParams(filters)}`);
+}
+
+export function getStatsActivityHours(filters?: DashboardFilters): Promise<ActivityHour[]> {
+  return apiFetch(`/stats/activity-hours${buildParams(filters)}`);
+}
+
+export function getStatsKeywords(
+  filters?: DashboardFilters,
+  role = "user",
+  limit = 12
+): Promise<KeywordStat[]> {
+  return apiFetch(`/stats/keywords${buildParams(filters, { role, limit: String(limit) })}`);
+}
+
+export function getStatsHighlights(filters?: DashboardFilters): Promise<StatHighlights> {
+  return apiFetch(`/stats/highlights${buildParams(filters)}`);
 }

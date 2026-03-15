@@ -32,3 +32,13 @@ export interface PaginatedResponse<T> {
   perPage: number;
   totalPages: number;
 }
+
+export interface ConversationFilters {
+  q?: string;
+  platform?: string;
+  model?: string;
+  role?: string;
+  from?: string;
+  to?: string;
+  minMessages?: number;
+}
