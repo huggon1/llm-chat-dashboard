@@ -1,27 +1,86 @@
-/**
- * Content Script (ISOLATED world) — runs in chatgpt.com.
- *
- * Listens for postMessage events from the page script (MAIN world)
- * and forwards them to the service worker via chrome.runtime.sendMessage.
- */
+import type { DOMSnapshotPayload, RawCaptureEvent } from "../types/capture";
+import { getPlatformAdapter } from "../platforms/registry";
+import { createSnapshotSignature, stableHash } from "../platforms/shared";
 
-// Listen for messages from the page script (MAIN world)
+const adapter = getPlatformAdapter(window.location);
+let lastSnapshotSignature = "";
+let fallbackTimer: number | null = null;
+
+function forwardToServiceWorker(message: RawCaptureEvent): void {
+  chrome.runtime.sendMessage({ type: "raw_capture", data: message }, (response) => {
+    if (chrome.runtime.lastError) {
+      console.error("[LLM Capture] SW sendMessage error:", chrome.runtime.lastError.message);
+    } else {
+      console.log("[LLM Capture] SW acknowledged:", response);
+    }
+  });
+}
+
 window.addEventListener("message", (event) => {
   if (event.source !== window) return;
-  if (event.data?.type !== "llm_capture_turn") return;
-
-  console.log("[LLM Capture] Content script received turn, forwarding to SW");
-
-  chrome.runtime.sendMessage(
-    { type: "captured_turn", data: event.data },
-    (response) => {
-      if (chrome.runtime.lastError) {
-        console.error("[LLM Capture] SW sendMessage error:", chrome.runtime.lastError.message);
-      } else {
-        console.log("[LLM Capture] SW acknowledged:", response);
-      }
-    }
-  );
+  if (event.data?.type !== "llm_raw_capture") return;
+  forwardToServiceWorker(event.data as RawCaptureEvent);
+  scheduleFallback(15_000);
 });
 
-console.log("[LLM Capture] Content script loaded (ISOLATED world)");
+function emitSnapshot(): void {
+  if (!adapter?.extractMessages) return;
+
+  const meta = adapter.extractConversationMeta(document, window.location);
+  if (!meta) return;
+
+  const messages = adapter
+    .extractMessages(document, window.location)
+    .filter((message) => message.content.trim().length > 0)
+    .map((message) => ({
+      ...message,
+      model: adapter.normalizeModel(message.model),
+    }));
+
+  if (messages.length < 2) return;
+
+  const signature = createSnapshotSignature(meta.conversationId, messages);
+  if (signature === lastSnapshotSignature) return;
+  lastSnapshotSignature = signature;
+
+  const payload: DOMSnapshotPayload = { messages };
+  forwardToServiceWorker({
+    type: "llm_raw_capture",
+    platform: adapter.platform,
+    source: "dom_fallback",
+    conversationId: meta.conversationId || "",
+    title: meta.title,
+    pageUrl: window.location.href,
+    capturedAt: Date.now(),
+    contentHash: stableHash(`${adapter.platform}:${signature}`),
+    domSnapshot: payload,
+  });
+}
+
+function scheduleFallback(delayMs: number): void {
+  if (!adapter?.extractMessages) return;
+  if (fallbackTimer) window.clearTimeout(fallbackTimer);
+  fallbackTimer = window.setTimeout(() => emitSnapshot(), delayMs);
+}
+
+if (adapter?.extractMessages) {
+  const observer = new MutationObserver(() => scheduleFallback(15_000));
+  observer.observe(document.documentElement, {
+    childList: true,
+    subtree: true,
+    characterData: true,
+  });
+
+  let lastHref = window.location.href;
+  window.setInterval(() => {
+    if (window.location.href !== lastHref) {
+      lastHref = window.location.href;
+      lastSnapshotSignature = "";
+      scheduleFallback(2_500);
+    }
+  }, 1000);
+
+  scheduleFallback(2_500);
+}
+
+console.log("[LLM Capture] Content script loaded", adapter?.platform || "unsupported");

@@ -19,8 +19,13 @@ type PaginatedResponse struct {
 func (h *Handlers) ListConversations(w http.ResponseWriter, r *http.Request) {
 	page := queryInt(r, "page", 1)
 	perPage := queryInt(r, "per_page", 20)
+	filters, err := parseConversationFilters(r)
+	if err != nil {
+		http.Error(w, "invalid filters", http.StatusBadRequest)
+		return
+	}
 
-	convos, total, err := h.conversation.List(r.Context(), page, perPage)
+	convos, total, err := h.conversation.List(r.Context(), filters, page, perPage)
 	if err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
@@ -66,8 +71,13 @@ func (h *Handlers) Search(w http.ResponseWriter, r *http.Request) {
 
 	page := queryInt(r, "page", 1)
 	perPage := queryInt(r, "per_page", 20)
+	filters, err := parseConversationFilters(r)
+	if err != nil {
+		http.Error(w, "invalid filters", http.StatusBadRequest)
+		return
+	}
 
-	convos, total, err := h.conversation.Search(r.Context(), query, page, perPage)
+	convos, total, err := h.conversation.Search(r.Context(), query, page, perPage, filters)
 	if err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
