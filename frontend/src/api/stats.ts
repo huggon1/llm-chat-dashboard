@@ -14,6 +14,14 @@ function buildParams(filters: DashboardFilters = {}, extra?: Record<string, stri
   const params = new URLSearchParams();
   Object.entries(filters).forEach(([key, value]) => {
     if (value === undefined || value === "" || value === null) return;
+    if (key === "query") {
+      params.set("q", String(value));
+      return;
+    }
+    if (key === "minMessages") {
+      params.set("min_messages", String(value));
+      return;
+    }
     params.set(key, String(value));
   });
   Object.entries(extra || {}).forEach(([key, value]) => {

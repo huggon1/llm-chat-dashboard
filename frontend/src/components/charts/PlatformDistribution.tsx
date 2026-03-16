@@ -14,7 +14,7 @@ export function PlatformDistribution({ data }: { data: PlatformStat[] }) {
             <XAxis dataKey="platform" tick={{ fontSize: 12 }} />
             <YAxis tick={{ fontSize: 12 }} />
             <Tooltip />
-            <Bar dataKey="count" fill="#f59e0b" radius={[8, 8, 0, 0]} />
+            <Bar dataKey="count" fill="#f59e0b" radius={[8, 8, 0, 0]} isAnimationActive={false} />
           </BarChart>
         </ResponsiveContainer>
       </div>

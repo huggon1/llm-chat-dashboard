@@ -34,7 +34,7 @@ export interface PaginatedResponse<T> {
 }
 
 export interface ConversationFilters {
-  q?: string;
+  query?: string;
   platform?: string;
   model?: string;
   role?: string;

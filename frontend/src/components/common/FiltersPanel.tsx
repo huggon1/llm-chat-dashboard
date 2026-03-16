@@ -91,7 +91,7 @@ export function FiltersPanel({ filters, onChange, showQuery = true }: Props) {
           <input
             value={filters.model || ""}
             onChange={updateField("model")}
-            placeholder="e.g. gpt-4o"
+            placeholder="e.g. gpt-5.4"
             className="mt-2 w-full rounded-2xl border border-stone-200 bg-stone-50 px-4 py-3 text-sm text-stone-900 outline-none transition focus:border-amber-400"
           />
         </label>

@@ -1,4 +1,4 @@
-.PHONY: dev-backend dev-frontend dev-extension db-up db-down db-migrate sqlc build-backend build-frontend build-extension
+.PHONY: dev-backend dev-frontend dev-extension db-up db-down db-migrate demo-seed sqlc build-backend build-frontend build-extension
 
 # Database
 db-up:
@@ -9,6 +9,9 @@ db-down:
 
 db-migrate:
 	cd backend && goose -dir internal/database/migrations postgres "$$DATABASE_URL" up
+
+demo-seed:
+	cd backend && go run ./cmd/demo-seed
 
 # Code generation
 sqlc:

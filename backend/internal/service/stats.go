@@ -292,6 +292,10 @@ var stopwords = map[string]struct{}{
 	"your": {}, "from": {}, "have": {}, "not": {}, "are": {}, "was": {}, "but": {},
 	"please": {}, "about": {}, "http": {}, "https": {}, "chatgpt": {}, "claude": {},
 	"gemini": {}, "into": {}, "only": {}, "just": {}, "make": {}, "need": {},
+	"signaldeck": {}, "scope": {}, "demo": {}, "program": {}, "tag": {},
+	"keep": {}, "next": {}, "review": {}, "one": {}, "can": {}, "plan": {},
+	"read": {}, "ready": {}, "later": {}, "days": {}, "seven": {}, "updated": {},
+	"draft": {}, "lock": {}, "owner": {}, "owners": {}, "turn": {}, "cleaner": {},
 }
 
 func tokenize(content string) []string {

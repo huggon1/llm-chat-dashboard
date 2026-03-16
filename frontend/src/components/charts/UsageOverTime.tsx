@@ -40,6 +40,7 @@ export function UsageOverTime({ data }: Props) {
             name="Conversations"
             strokeWidth={2}
             dot={false}
+            isAnimationActive={false}
           />
           <Line
             type="monotone"
@@ -48,6 +49,7 @@ export function UsageOverTime({ data }: Props) {
             name="Messages"
             strokeWidth={2}
             dot={false}
+            isAnimationActive={false}
           />
         </LineChart>
       </ResponsiveContainer>

@@ -31,6 +31,7 @@ export function ActivityHoursChart({ data }: { data: ActivityHour[] }) {
               stroke="#0f766e"
               fill="url(#activityHoursFill)"
               strokeWidth={2}
+              isAnimationActive={false}
             />
           </AreaChart>
         </ResponsiveContainer>

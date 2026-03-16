@@ -43,3 +43,7 @@ pgdata/
 
 # Logs
 *.log
+
+# Local Codex runtime artifacts
+.codex-runtime/
+.codex-runtime-check-models.go

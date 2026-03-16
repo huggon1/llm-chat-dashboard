@@ -17,6 +17,14 @@ function buildQuery(
 
   Object.entries(filters).forEach(([key, value]) => {
     if (value === undefined || value === "" || value === null) return;
+    if (key === "query") {
+      params.set("q", String(value));
+      return;
+    }
+    if (key === "minMessages") {
+      params.set("min_messages", String(value));
+      return;
+    }
     params.set(key, String(value));
   });
 
@@ -42,6 +50,6 @@ export function searchConversations(
   filters: ConversationFilters = {}
 ): Promise<PaginatedResponse<ConversationSummary>> {
   return apiFetch(
-    `/search?${buildQuery(page, perPage, { ...filters, q: query })}`
+    `/search?${buildQuery(page, perPage, { ...filters, query })}`
   );
 }

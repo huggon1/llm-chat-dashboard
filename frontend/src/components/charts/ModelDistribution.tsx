@@ -37,6 +37,7 @@ export function ModelDistribution({ data }: Props) {
             cx="50%"
             cy="50%"
             outerRadius={90}
+            isAnimationActive={false}
             label={(props: any) =>
               `${props.name || "unknown"} (${((props.percent || 0) * 100).toFixed(0)}%)`
             }
