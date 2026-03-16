@@ -29,11 +29,29 @@
       <a id="dashboardLink" href="http://localhost:5173" target="_blank">Open Dashboard</a>
     </div>
 
+    <div class="delivery-summary">
+      <div class="summary-card">
+        <span class="summary-label">Pending</span>
+        <span class="summary-value" id="pendingCount">0</span>
+      </div>
+      <div class="summary-card">
+        <span class="summary-label">Failed</span>
+        <span class="summary-value" id="failedCount">0</span>
+      </div>
+      <div class="summary-card">
+        <span class="summary-label">Sent</span>
+        <span class="summary-value" id="sentCount">0</span>
+      </div>
+    </div>
+
     <!-- Capture Log Section -->
     <div class="log-section">
       <div class="log-header">
         <span class="log-title">Capture Log</span>
-        <button id="clearLog" class="btn-small">Clear</button>
+        <div class="header-actions">
+          <button id="retryFailed" class="btn-small">Retry Failed</button>
+          <button id="clearLog" class="btn-small">Clear Sent</button>
+        </div>
       </div>
       <div id="logEntries" class="log-entries">
         <div class="log-empty">No captures yet</div>

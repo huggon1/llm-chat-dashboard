@@ -127,6 +127,35 @@ h1 {
   text-decoration: underline;
 }
 
+.delivery-summary {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.summary-card {
+  background: white;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  padding: 8px;
+}
+
+.summary-label {
+  display: block;
+  font-size: 10px;
+  color: #6b7280;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.summary-value {
+  display: block;
+  margin-top: 4px;
+  font-size: 18px;
+  font-weight: 700;
+  color: #111827;
+}
+
 /* Capture Log */
 .log-section {
   border-top: 1px solid #e5e7eb;
@@ -158,6 +187,11 @@ h1 {
 
 .btn-small:hover {
   background: #e5e7eb;
+}
+
+.header-actions {
+  display: flex;
+  gap: 6px;
 }
 
 .log-entries {
@@ -206,6 +240,12 @@ h1 {
   color: #065f46;
 }
 
+.log-status.pending,
+.log-status.sending {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
 .log-status.failed {
   background: #fef3c7;
   color: #92400e;
@@ -219,6 +259,18 @@ h1 {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.log-meta {
+  margin-bottom: 6px;
+  font-size: 10px;
+  color: #9ca3af;
+}
+
+.log-error {
+  margin-top: 6px;
+  font-size: 10px;
+  color: #b45309;
 }
 
 .log-messages {

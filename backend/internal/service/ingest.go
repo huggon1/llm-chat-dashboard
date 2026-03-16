@@ -33,6 +33,12 @@ type IngestService struct {
 	capture *CaptureService
 }
 
+type conversationMetadata struct {
+	ConversationID string
+	Title          string
+	Model          *string
+}
+
 type IngestHealthSummary struct {
 	Pending   int64 `json:"pending"`
 	Processed int64 `json:"processed"`
@@ -356,8 +362,26 @@ func (s *IngestService) upsertSession(
 }
 
 func (s *IngestService) normalizeStoredEvent(ctx context.Context, event model.StoredCaptureEvent) error {
+	if event.CaptureMethod == string(model.CaptureMethodDOMReconcile) {
+		skip, err := s.shouldSkipDOMReconcile(ctx, event)
+		if err != nil {
+			return err
+		}
+		if skip {
+			return s.updateParseState(ctx, event.ID, parseStatusRawOnly, "network capture already processed")
+		}
+	}
+
+	metadataApplied, err := s.applyConversationMetadataIfPresent(ctx, event)
+	if err != nil {
+		return err
+	}
+
 	req, status, detail, err := normalizeStoredEvent(event)
 	if err != nil {
+		if metadataApplied {
+			return s.updateParseState(ctx, event.ID, parseStatusProcessed, "")
+		}
 		if updateErr := s.updateParseState(ctx, event.ID, status, detail); updateErr != nil {
 			return updateErr
 		}
@@ -365,6 +389,9 @@ func (s *IngestService) normalizeStoredEvent(ctx context.Context, event model.St
 	}
 
 	if req == nil {
+		if metadataApplied {
+			return s.updateParseState(ctx, event.ID, parseStatusProcessed, "")
+		}
 		return s.updateParseState(ctx, event.ID, parseStatusRawOnly, detail)
 	}
 
@@ -376,6 +403,121 @@ func (s *IngestService) normalizeStoredEvent(ctx context.Context, event model.St
 	}
 
 	return s.updateParseState(ctx, event.ID, parseStatusProcessed, "")
+}
+
+func (s *IngestService) applyConversationMetadataIfPresent(ctx context.Context, event model.StoredCaptureEvent) (bool, error) {
+	metadata, err := s.extractConversationMetadata(ctx, event)
+	if err != nil || metadata == nil {
+		return false, err
+	}
+
+	conversationID := firstNonEmpty(metadata.ConversationID, event.ConversationKey)
+	if conversationID == "" {
+		return false, nil
+	}
+	if metadata.Model == nil && strings.TrimSpace(metadata.Title) == "" {
+		return false, nil
+	}
+
+	if err := s.capture.UpsertConversationMetadata(
+		ctx,
+		event.Platform,
+		conversationID,
+		firstNonEmpty(metadata.Title, event.Title),
+		metadata.Model,
+		event.CapturedAt,
+	); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func (s *IngestService) extractConversationMetadata(ctx context.Context, event model.StoredCaptureEvent) (*conversationMetadata, error) {
+	if event.CaptureMethod != string(model.CaptureMethodBrowserNetwork) {
+		return nil, nil
+	}
+
+	switch event.Platform {
+	case "gemini":
+		return s.extractGeminiConversationMetadata(ctx, event)
+	default:
+		return nil, nil
+	}
+}
+
+func (s *IngestService) extractGeminiConversationMetadata(ctx context.Context, event model.StoredCaptureEvent) (*conversationMetadata, error) {
+	var payload model.NetworkCapturePayload
+	if err := json.Unmarshal(event.RawPayload, &payload); err != nil || !hasNetworkPayload(payload) {
+		return nil, nil
+	}
+
+	target := strings.ToLower(payload.URL)
+	if !strings.Contains(target, "rpcids=hnvqhb") {
+		return nil, nil
+	}
+
+	modelID := extractGeminiHistoryModelID(payload.ResponseBody)
+	if modelID == "" {
+		return nil, nil
+	}
+
+	catalog, err := s.lookupGeminiModelCatalog(ctx, event)
+	if err != nil {
+		return nil, err
+	}
+
+	modelSlug, ok := catalog[modelID]
+	if !ok || strings.TrimSpace(modelSlug) == "" {
+		return nil, nil
+	}
+
+	return &conversationMetadata{
+		ConversationID: firstNonEmpty(
+			extractConversationKeyFromNetworkPayload("gemini", payload),
+			event.ConversationKey,
+		),
+		Title: event.Title,
+		Model: &modelSlug,
+	}, nil
+}
+
+func (s *IngestService) lookupGeminiModelCatalog(ctx context.Context, event model.StoredCaptureEvent) (map[string]string, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT raw_payload::text
+		FROM capture_events
+		WHERE platform = 'gemini'
+		  AND conversation_key = $1
+		  AND raw_payload::text ILIKE '%otAQ7b%'
+		ORDER BY ABS(EXTRACT(EPOCH FROM (captured_at - $2::timestamptz))) ASC
+		LIMIT 5`,
+		event.ConversationKey,
+		pgtype.Timestamptz{Time: event.CapturedAt, Valid: true},
+	)
+	if err != nil {
+		return nil, fmt.Errorf("query gemini model catalog: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var rawPayload string
+		if err := rows.Scan(&rawPayload); err != nil {
+			return nil, fmt.Errorf("scan gemini model catalog: %w", err)
+		}
+
+		var payload model.NetworkCapturePayload
+		if err := json.Unmarshal([]byte(rawPayload), &payload); err != nil {
+			continue
+		}
+		catalog := extractGeminiModelCatalog(payload.ResponseBody)
+		if len(catalog) > 0 {
+			return catalog, nil
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate gemini model catalog: %w", err)
+	}
+
+	return nil, nil
 }
 
 func (s *IngestService) updateParseState(
@@ -405,6 +547,30 @@ func (s *IngestService) updateParseState(
 		return fmt.Errorf("update parse state for event %d: %w", eventID, err)
 	}
 	return nil
+}
+
+func (s *IngestService) shouldSkipDOMReconcile(ctx context.Context, event model.StoredCaptureEvent) (bool, error) {
+	var exists bool
+	err := s.pool.QueryRow(ctx, `
+		SELECT EXISTS(
+			SELECT 1
+			FROM capture_events
+			WHERE platform = $1
+			  AND conversation_key = $2
+			  AND capture_method = $3
+			  AND parse_status = $4
+			  AND id <> $5
+		)`,
+		event.Platform,
+		event.ConversationKey,
+		string(model.CaptureMethodBrowserNetwork),
+		parseStatusProcessed,
+		event.ID,
+	).Scan(&exists)
+	if err != nil {
+		return false, fmt.Errorf("check existing network capture for event %d: %w", event.ID, err)
+	}
+	return exists, nil
 }
 
 func normalizeStoredEvent(
@@ -443,25 +609,9 @@ func captureFromNetwork(event model.StoredCaptureEvent) (*model.CaptureRequest, 
 	case "chatgpt":
 		return captureFromChatGPTNetwork(event)
 	case "claude":
-		return captureFromGenericNetwork(event, networkParserConfig{
-			Platform:       "claude",
-			UserRoles:      []string{"user", "human"},
-			AssistantRoles: []string{"assistant", "claude"},
-			UserTextKeys:   []string{"parts", "text", "content", "prompt", "message"},
-			ReplyTextKeys:  []string{"completion", "text", "content", "output", "response"},
-			ModelKeys:      []string{"model", "model_slug", "modelSlug"},
-			IDKeys:         []string{"uuid", "message_id", "messageId", "id"},
-		})
+		return captureFromClaudeNetwork(event)
 	case "gemini":
-		return captureFromGenericNetwork(event, networkParserConfig{
-			Platform:       "gemini",
-			UserRoles:      []string{"user"},
-			AssistantRoles: []string{"assistant", "model"},
-			UserTextKeys:   []string{"parts", "text", "content", "prompt", "message", "query"},
-			ReplyTextKeys:  []string{"text", "content", "output", "completion", "response"},
-			ModelKeys:      []string{"model", "model_slug", "modelSlug"},
-			IDKeys:         []string{"message_id", "messageId", "candidate_id", "candidateId", "id"},
-		})
+		return captureFromGeminiNetwork(event)
 	default:
 		return captureFromGenericNetwork(event, networkParserConfig{
 			Platform:       event.Platform,
@@ -481,13 +631,21 @@ func captureFromSnapshot(event model.StoredCaptureEvent, snapshot *model.DOMSnap
 	}
 
 	messages := make([]model.CaptureMessage, 0, len(snapshot.Messages))
+	hasUser := false
+	hasAssistant := false
 	for _, message := range snapshot.Messages {
 		if strings.TrimSpace(message.Content) == "" {
 			continue
 		}
+		switch message.Role {
+		case "user":
+			hasUser = true
+		case "assistant":
+			hasAssistant = true
+		}
 		messages = append(messages, message)
 	}
-	if len(messages) == 0 {
+	if len(messages) == 0 || !hasUser || !hasAssistant {
 		return nil, false
 	}
 

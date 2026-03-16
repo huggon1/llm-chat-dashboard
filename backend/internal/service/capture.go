@@ -62,6 +62,23 @@ func (s *CaptureService) ProcessCapture(ctx context.Context, req *model.CaptureR
 		return fmt.Errorf("upsert conversation: %w", err)
 	}
 
+	if primaryModel == nil {
+		if existingModel, err := s.loadConversationModel(ctx, tx, convID); err == nil && existingModel != nil {
+			primaryModel = existingModel
+		} else if err != nil {
+			return err
+		}
+	}
+	if primaryModel != nil {
+		for i := range req.Messages {
+			if req.Messages[i].Role != "assistant" || req.Messages[i].Model != nil {
+				continue
+			}
+			modelValue := *primaryModel
+			req.Messages[i].Model = &modelValue
+		}
+	}
+
 	existingSortOrders, nextSortOrder, err := s.loadSortOrderState(ctx, tx, convID)
 	if err != nil {
 		return err
@@ -95,6 +112,113 @@ func (s *CaptureService) ProcessCapture(ctx context.Context, req *model.CaptureR
 		return fmt.Errorf("commit capture tx: %w", err)
 	}
 
+	return nil
+}
+
+func (s *CaptureService) UpsertConversationMetadata(
+	ctx context.Context,
+	platform string,
+	conversationID string,
+	title string,
+	model *string,
+	updatedAt time.Time,
+) error {
+	if strings.TrimSpace(conversationID) == "" {
+		return nil
+	}
+
+	platformID, err := s.ensurePlatform(ctx, platform)
+	if err != nil {
+		return err
+	}
+	if updatedAt.IsZero() {
+		updatedAt = time.Now()
+	}
+
+	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return fmt.Errorf("begin metadata tx: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	var conversationRowID int64
+	err = tx.QueryRow(ctx, `
+		SELECT id
+		FROM conversations
+		WHERE platform_id = $1 AND external_id = $2`,
+		platformID,
+		conversationID,
+	).Scan(&conversationRowID)
+
+	var modelSlug pgtype.Text
+	if model != nil && strings.TrimSpace(*model) != "" {
+		modelValue := strings.TrimSpace(*model)
+		modelSlug = pgtype.Text{String: modelValue, Valid: true}
+	}
+
+	switch err {
+	case nil:
+		_, err = tx.Exec(ctx, `
+			UPDATE conversations
+			SET title = CASE
+					WHEN COALESCE(title, '') IN ('', 'New chat') AND NULLIF($2, '') IS NOT NULL THEN $2
+					ELSE title
+				END,
+				updated_at = GREATEST(updated_at, $3),
+				model_slug = COALESCE($4, model_slug)
+			WHERE id = $1`,
+			conversationRowID,
+			strings.TrimSpace(title),
+			pgtype.Timestamptz{Time: updatedAt, Valid: true},
+			modelSlug,
+		)
+		if err != nil {
+			return fmt.Errorf("update conversation metadata: %w", err)
+		}
+	case pgx.ErrNoRows:
+		err = tx.QueryRow(ctx, `
+			INSERT INTO conversations (
+				platform_id,
+				external_id,
+				title,
+				created_at,
+				updated_at,
+				message_count,
+				model_slug
+			)
+			VALUES ($1, $2, $3, $4, $4, 0, $5)
+			RETURNING id`,
+			platformID,
+			conversationID,
+			fallbackTitle(title),
+			pgtype.Timestamptz{Time: updatedAt, Valid: true},
+			modelSlug,
+		).Scan(&conversationRowID)
+		if err != nil {
+			return fmt.Errorf("insert conversation metadata: %w", err)
+		}
+	default:
+		return fmt.Errorf("load conversation for metadata: %w", err)
+	}
+
+	if modelSlug.Valid {
+		_, err = tx.Exec(ctx, `
+			UPDATE messages
+			SET model_slug = $2
+			WHERE conversation_id = $1
+			  AND role = 'assistant'
+			  AND COALESCE(model_slug, '') = ''`,
+			conversationRowID,
+			modelSlug,
+		)
+		if err != nil {
+			return fmt.Errorf("backfill assistant model metadata: %w", err)
+		}
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit metadata tx: %w", err)
+	}
 	return nil
 }
 
@@ -166,6 +290,23 @@ func (s *CaptureService) loadSortOrderState(ctx context.Context, tx pgx.Tx, conv
 	}
 
 	return sortOrders, maxSortOrder + 1, nil
+}
+
+func (s *CaptureService) loadConversationModel(ctx context.Context, tx pgx.Tx, conversationID int64) (*string, error) {
+	var modelSlug pgtype.Text
+	if err := tx.QueryRow(ctx, `
+		SELECT model_slug
+		FROM conversations
+		WHERE id = $1`,
+		conversationID,
+	).Scan(&modelSlug); err != nil {
+		return nil, fmt.Errorf("load conversation model: %w", err)
+	}
+	if !modelSlug.Valid || strings.TrimSpace(modelSlug.String) == "" {
+		return nil, nil
+	}
+	value := strings.TrimSpace(modelSlug.String)
+	return &value, nil
 }
 
 func (s *CaptureService) upsertMessage(
